@@ -612,26 +612,39 @@ public class CassandraDaemon
         if (StringUtils.isBlank(entitiesCsv))
             return Collections.emptyMap();
 
-        // entititesCSV can be like "ks1,ks2,k3.tbl3,ks4.tbl1"
         Map<String, List<String>> entitiesToChangeCompaction = new HashMap<>();
         for (String entity : entitiesCsv.split(","))
         {
-            String[] ksTable = entity.split("\\.");
+            String trimmedEntity = entity.trim();
+            if (trimmedEntity.isEmpty())
+                continue;
+
+            String[] ksTable = trimmedEntity.split("\\.", -1);
             String keyspace = ksTable[0].trim();
+            if (keyspace.isEmpty())
+                throw new IllegalArgumentException("Invalid compaction override entity '" + trimmedEntity + "': keyspace name is empty");
+
             if (ksTable.length == 1)
             {
                 entitiesToChangeCompaction.put(keyspace, new java.util.ArrayList<>());
             }
             else if (ksTable.length == 2)
             {
-                // Empty list for a keyspace means all tables in that keyspace should be changed, so if we already have an entry for the keyspace with an empty list,
-                // we can skip adding specific tables for that keyspace as they are redundant.
+                String table = ksTable[1].trim();
+                if (table.isEmpty())
+                    throw new IllegalArgumentException("Invalid compaction override entity '" + trimmedEntity + "': table name is empty");
+
                 List<String> existing = entitiesToChangeCompaction.get(keyspace);
-                if (existing == null || !existing.isEmpty())
-                {
-                    String table = ksTable[1].trim();
-                    entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>()).add(table);
-                }
+                if (existing != null && existing.isEmpty())
+                    continue;
+                if (existing != null && existing.contains(table))
+                    continue;
+
+                entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>()).add(table);
+            }
+            else
+            {
+                throw new IllegalArgumentException("Invalid compaction override entity '" + trimmedEntity + "': expected format is 'keyspace' or 'keyspace.table'");
             }
         }
         return entitiesToChangeCompaction;
