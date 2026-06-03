@@ -129,4 +129,43 @@ public class CassandraDaemonTest
         assertTrue(result.get("ks1").isEmpty());
         assertEquals(List.of("tbl1"), result.get("ks2"));
     }
+
+    @Test
+    public void testParseEntitiesInvalidInputsAreIgnored()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,.tbl2,ks3.,ks4.tbl4.extra, ,ks5,tbl6");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(2, result.size());
+        assertEquals(List.of("tbl1"), result.get("ks1"));
+        assertTrue(result.get("ks5").isEmpty());
+    }
+
+    @Test
+    public void testParseEntitiesDuplicateTablesDeduplicated()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,ks1.tbl2,ks1.tbl1,ks1.tbl3");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(1, result.size());
+        assertEquals(List.of("tbl1", "tbl2", "tbl3"), result.get("ks1"));
+    }
+
+    @Test
+    public void testParseEntitiesDuplicateKeyspacesDeduplicated()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1,ks2,ks1,ks3");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(3, result.size());
+        assertTrue(result.get("ks1").isEmpty());
+        assertTrue(result.get("ks2").isEmpty());
+        assertTrue(result.get("ks3").isEmpty());
+    }
+
+    @Test
+    public void testParseEntitiesMixedDuplicates()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,ks1.tbl2,ks1,ks1.tbl3,ks1");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(1, result.size());
+        assertTrue(result.get("ks1").isEmpty());
+    }
 }
