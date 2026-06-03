@@ -1,0 +1,112 @@
+diff --git a/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java b/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java
+index 0589dc4346..2432a6597c 100644
+--- a/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java
++++ b/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java
+@@ -18,6 +18,8 @@
+ 
+ package org.apache.cassandra.config;
+ 
++import java.util.function.Function;
++
+ import org.assertj.core.api.Assertions;
+ import org.junit.Before;
+ import org.junit.Test;
+@@ -86,6 +88,25 @@ public class CassandraRelevantPropertiesTest
+         }
+     }
+ 
++    @Test
++    public void testGetBooleanWithOverrideDefaultValueWhenPropertyMissing()
++    {
++        for (boolean overrideDefaultValue : new boolean[]{ true, false })
++            assertReturnsOverrideDefaultValueWhenPropertyMissing(overrideDefaultValue, TEST_CASSANDRA_RELEVANT_PROPERTIES::getBoolean);
++    }
++
++    @Test
++    public void testGetBooleanWithOverrideDefaultValueWhenPropertyPresent()
++    {
++        Object[][] testCases = new Object[][] {
++        { "true", false, true },
++        { "false", true, false }
++        };
++
++        for (Object[] testCase : testCases)
++            assertPropertyValueOverridesDefaultValue((String) testCase[0], (Boolean) testCase[1], (Boolean) testCase[2], TEST_CASSANDRA_RELEVANT_PROPERTIES::getBoolean);
++    }
++
+     @Test
+     public void testDecimal()
+     {
+@@ -113,6 +134,25 @@ public class CassandraRelevantPropertiesTest
+         }
+     }
+ 
++    @Test
++    public void testGetIntWithOverrideDefaultValueWhenPropertyMissing()
++    {
++        for (int overrideDefaultValue : new int[]{ -1, 123456789 })
++            assertReturnsOverrideDefaultValueWhenPropertyMissing(overrideDefaultValue, TEST_CASSANDRA_RELEVANT_PROPERTIES::getInt);
++    }
++
++    @Test
++    public void testGetIntWithOverrideDefaultValueWhenPropertyPresent()
++    {
++        Object[][] testCases = new Object[][] {
++        { "123456789", -1, 123456789 },
++        { "0x1234567a", 7, 0x1234567A }
++        };
++
++        for (Object[] testCase : testCases)
++            assertPropertyValueOverridesDefaultValue((String) testCase[0], (Integer) testCase[1], (Integer) testCase[2], TEST_CASSANDRA_RELEVANT_PROPERTIES::getInt);
++    }
++
+     @Test(expected = ConfigurationException.class)
+     public void testInteger_empty()
+     {
+@@ -131,6 +171,25 @@ public class CassandraRelevantPropertiesTest
+         }
+     }
+ 
++    @Test
++    public void testGetLongWithOverrideDefaultValueWhenPropertyMissing()
++    {
++        for (long overrideDefaultValue : new long[]{ -1L, 1234567890123L })
++            assertReturnsOverrideDefaultValueWhenPropertyMissing(overrideDefaultValue, TEST_CASSANDRA_RELEVANT_PROPERTIES::getLong);
++    }
++
++    @Test
++    public void testGetLongWithOverrideDefaultValueWhenPropertyPresent()
++    {
++        Object[][] testCases = new Object[][] {
++        { "1234567890123", -1L, 1234567890123L },
++        { "0x123456789abc", 7L, 0x123456789ABCL }
++        };
++
++        for (Object[] testCase : testCases)
++            assertPropertyValueOverridesDefaultValue((String) testCase[0], (Long) testCase[1], (Long) testCase[2], TEST_CASSANDRA_RELEVANT_PROPERTIES::getLong);
++    }
++
+     @Test
+     public void testClearProperty()
+     {
+@@ -141,4 +200,20 @@ public class CassandraRelevantPropertiesTest
+         }
+         assertNull(TEST_CASSANDRA_RELEVANT_PROPERTIES.getString());
+     }
++
++    private <T> void assertReturnsOverrideDefaultValueWhenPropertyMissing(T overrideDefaultValue, Function<T, T> getter)
++    {
++        try (WithProperties properties = new WithProperties())
++        {
++            Assertions.assertThat(getter.apply(overrideDefaultValue)).isEqualTo(overrideDefaultValue);
++        }
++    }
++
++    private <T> void assertPropertyValueOverridesDefaultValue(String propertyValue, T overrideDefaultValue, T expectedValue, Function<T, T> getter)
++    {
++        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, propertyValue))
++        {
++            Assertions.assertThat(getter.apply(overrideDefaultValue)).isEqualTo(expectedValue);
++        }
++    }
+ }
