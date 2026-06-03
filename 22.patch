@@ -1,0 +1,57 @@
+diff --git a/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java b/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java
+index 0589dc4346..35c1d948e1 100644
+--- a/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java
++++ b/test/unit/org/apache/cassandra/config/CassandraRelevantPropertiesTest.java
+@@ -141,4 +141,52 @@ public class CassandraRelevantPropertiesTest
+         }
+         assertNull(TEST_CASSANDRA_RELEVANT_PROPERTIES.getString());
+     }
++
++    @Test
++    public void testBooleanWithOverride()
++    {
++        try (WithProperties properties = new WithProperties())
++        {
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(true)).isTrue();
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(false)).isFalse();
++        }
++
++        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "true"))
++        {
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(false)).isTrue();
++        }
++
++        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "false"))
++        {
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(true)).isFalse();
++        }
++    }
++
++    @Test
++    public void testIntWithOverride()
++    {
++        try (WithProperties properties = new WithProperties())
++        {
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt(123)).isEqualTo(123);
++        }
++
++        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "456"))
++        {
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt(123)).isEqualTo(456);
++        }
++    }
++
++    @Test
++    public void testLongWithOverride()
++    {
++        try (WithProperties properties = new WithProperties())
++        {
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getLong(1234567890123L)).isEqualTo(1234567890123L);
++        }
++
++        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "9876543210987"))
++        {
++            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getLong(1234567890123L)).isEqualTo(9876543210987L);
++        }
++    }
+ }
