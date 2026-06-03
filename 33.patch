@@ -1,0 +1,128 @@
+diff --git a/src/java/org/apache/cassandra/service/CassandraDaemon.java b/src/java/org/apache/cassandra/service/CassandraDaemon.java
+index 2825041f96..e57fbbe234 100644
+--- a/src/java/org/apache/cassandra/service/CassandraDaemon.java
++++ b/src/java/org/apache/cassandra/service/CassandraDaemon.java
+@@ -27,7 +27,6 @@ import java.nio.file.Path;
+ import java.util.Arrays;
+ import java.util.Collection;
+ import java.util.Collections;
+-import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Map;
+@@ -612,25 +611,46 @@ public class CassandraDaemon
+         if (StringUtils.isBlank(entitiesCsv))
+             return Collections.emptyMap();
+ 
+-        // entititesCSV can be like "ks1,ks2,k3.tbl3,ks4.tbl1"
+-        Map<String, List<String>> entitiesToChangeCompaction = new HashMap<>();
++        Map<String, List<String>> entitiesToChangeCompaction = new java.util.LinkedHashMap<>();
+         for (String entity : entitiesCsv.split(","))
+         {
+-            String[] ksTable = entity.split("\\.");
++            String trimmed = entity.trim();
++            if (trimmed.isEmpty())
++                continue;
++
++            String[] ksTable = trimmed.split("\\.", -1);
++            if (ksTable.length < 1 || ksTable.length > 2)
++            {
++                logger.warn("Invalid compaction override entity '{}': expected format 'keyspace' or 'keyspace.table', skipping", trimmed);
++                continue;
++            }
++
+             String keyspace = ksTable[0].trim();
++            if (keyspace.isEmpty())
++            {
++                logger.warn("Invalid compaction override entity '{}': empty keyspace, skipping", trimmed);
++                continue;
++            }
++
+             if (ksTable.length == 1)
+             {
+                 entitiesToChangeCompaction.put(keyspace, new java.util.ArrayList<>());
+             }
+-            else if (ksTable.length == 2)
++            else
+             {
+-                // Empty list for a keyspace means all tables in that keyspace should be changed, so if we already have an entry for the keyspace with an empty list,
+-                // we can skip adding specific tables for that keyspace as they are redundant.
++                String table = ksTable[1].trim();
++                if (table.isEmpty())
++                {
++                    logger.warn("Invalid compaction override entity '{}': empty table name, skipping", trimmed);
++                    continue;
++                }
++
+                 List<String> existing = entitiesToChangeCompaction.get(keyspace);
+                 if (existing == null || !existing.isEmpty())
+                 {
+-                    String table = ksTable[1].trim();
+-                    entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>()).add(table);
++                    List<String> tables = entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>());
++                    if (!tables.contains(table))
++                        tables.add(table);
+                 }
+             }
+         }
+diff --git a/test/unit/org/apache/cassandra/service/CassandraDaemonTest.java b/test/unit/org/apache/cassandra/service/CassandraDaemonTest.java
+index 965e00b047..ccef69bc5e 100644
+--- a/test/unit/org/apache/cassandra/service/CassandraDaemonTest.java
++++ b/test/unit/org/apache/cassandra/service/CassandraDaemonTest.java
+@@ -129,4 +129,56 @@ public class CassandraDaemonTest
+         assertTrue(result.get("ks1").isEmpty());
+         assertEquals(List.of("tbl1"), result.get("ks2"));
+     }
++
++    @Test
++    public void testParseEntitiesLeadingDotRejected()
++    {
++        OVERRIDE_COMPACTION_ENTITIES.setString(".tbl1");
++        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
++        assertTrue(result.isEmpty());
++    }
++
++    @Test
++    public void testParseEntitiesTrailingDotRejected()
++    {
++        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.");
++        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
++        assertTrue(result.isEmpty());
++    }
++
++    @Test
++    public void testParseEntitiesTooManyPartsRejected()
++    {
++        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1.extra");
++        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
++        assertTrue(result.isEmpty());
++    }
++
++    @Test
++    public void testParseEntitiesDuplicateTablesDeduplicated()
++    {
++        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,ks1.tbl1");
++        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
++        assertEquals(1, result.size());
++        assertEquals(List.of("tbl1"), result.get("ks1"));
++    }
++
++    @Test
++    public void testParseEntitiesDuplicateTablesPreservesOrder()
++    {
++        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,ks1.tbl2,ks1.tbl1,ks1.tbl3");
++        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
++        assertEquals(1, result.size());
++        assertEquals(List.of("tbl1", "tbl2", "tbl3"), result.get("ks1"));
++    }
++
++    @Test
++    public void testParseEntitiesMixedValidAndInvalidSkipsInvalid()
++    {
++        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,.tbl2,ks2.tbl3,ks3.");
++        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
++        assertEquals(2, result.size());
++        assertEquals(List.of("tbl1"), result.get("ks1"));
++        assertEquals(List.of("tbl3"), result.get("ks2"));
++    }
+ }

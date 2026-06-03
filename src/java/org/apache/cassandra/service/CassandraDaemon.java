@@ -27,7 +27,6 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -612,25 +611,46 @@ public class CassandraDaemon
         if (StringUtils.isBlank(entitiesCsv))
             return Collections.emptyMap();
 
-        // entititesCSV can be like "ks1,ks2,k3.tbl3,ks4.tbl1"
-        Map<String, List<String>> entitiesToChangeCompaction = new HashMap<>();
+        Map<String, List<String>> entitiesToChangeCompaction = new java.util.LinkedHashMap<>();
         for (String entity : entitiesCsv.split(","))
         {
-            String[] ksTable = entity.split("\\.");
+            String trimmed = entity.trim();
+            if (trimmed.isEmpty())
+                continue;
+
+            String[] ksTable = trimmed.split("\\.", -1);
+            if (ksTable.length < 1 || ksTable.length > 2)
+            {
+                logger.warn("Invalid compaction override entity '{}': expected format 'keyspace' or 'keyspace.table', skipping", trimmed);
+                continue;
+            }
+
             String keyspace = ksTable[0].trim();
+            if (keyspace.isEmpty())
+            {
+                logger.warn("Invalid compaction override entity '{}': empty keyspace, skipping", trimmed);
+                continue;
+            }
+
             if (ksTable.length == 1)
             {
                 entitiesToChangeCompaction.put(keyspace, new java.util.ArrayList<>());
             }
-            else if (ksTable.length == 2)
+            else
             {
-                // Empty list for a keyspace means all tables in that keyspace should be changed, so if we already have an entry for the keyspace with an empty list,
-                // we can skip adding specific tables for that keyspace as they are redundant.
+                String table = ksTable[1].trim();
+                if (table.isEmpty())
+                {
+                    logger.warn("Invalid compaction override entity '{}': empty table name, skipping", trimmed);
+                    continue;
+                }
+
                 List<String> existing = entitiesToChangeCompaction.get(keyspace);
                 if (existing == null || !existing.isEmpty())
                 {
-                    String table = ksTable[1].trim();
-                    entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>()).add(table);
+                    List<String> tables = entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>());
+                    if (!tables.contains(table))
+                        tables.add(table);
                 }
             }
         }

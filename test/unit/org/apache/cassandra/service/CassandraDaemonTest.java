@@ -129,4 +129,56 @@ public class CassandraDaemonTest
         assertTrue(result.get("ks1").isEmpty());
         assertEquals(List.of("tbl1"), result.get("ks2"));
     }
+
+    @Test
+    public void testParseEntitiesLeadingDotRejected()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString(".tbl1");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void testParseEntitiesTrailingDotRejected()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void testParseEntitiesTooManyPartsRejected()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1.extra");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void testParseEntitiesDuplicateTablesDeduplicated()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,ks1.tbl1");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(1, result.size());
+        assertEquals(List.of("tbl1"), result.get("ks1"));
+    }
+
+    @Test
+    public void testParseEntitiesDuplicateTablesPreservesOrder()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,ks1.tbl2,ks1.tbl1,ks1.tbl3");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(1, result.size());
+        assertEquals(List.of("tbl1", "tbl2", "tbl3"), result.get("ks1"));
+    }
+
+    @Test
+    public void testParseEntitiesMixedValidAndInvalidSkipsInvalid()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,.tbl2,ks2.tbl3,ks3.");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(2, result.size());
+        assertEquals(List.of("tbl1"), result.get("ks1"));
+        assertEquals(List.of("tbl3"), result.get("ks2"));
+    }
 }
