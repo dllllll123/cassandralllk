@@ -27,6 +27,48 @@
 
 [ $DEBUG ] && set -x
 
+check_jdk_upgrade_compatibility() {
+    local _java_version="${1}"
+    local _dtest_target="${2}"
+    if [ "${_java_version}" -eq 17 ] && [[ "${_dtest_target}" == *"-upgrade"* ]]; then
+        echo "Invalid JDK${_java_version}. Only overlapping supported JDKs can be used when upgrading, as the same jdk must be used over the upgrade path."
+        return 1
+    fi
+    return 0
+}
+
+run_self_test() {
+    local failures=0
+    echo "Self-test: JDK upgrade compatibility checks"
+    if check_jdk_upgrade_compatibility 17 "dtest-upgrade" 2>/dev/null; then
+        echo "FAIL: dtest-upgrade + JDK17 should be blocked"; failures=$((failures + 1))
+    else
+        echo "PASS: dtest-upgrade + JDK17 correctly blocked"
+    fi
+    if check_jdk_upgrade_compatibility 17 "dtest" 2>/dev/null; then
+        echo "PASS: dtest + JDK17 correctly allowed"
+    else
+        echo "FAIL: dtest + JDK17 should not be blocked"; failures=$((failures + 1))
+    fi
+    if check_jdk_upgrade_compatibility 11 "dtest-upgrade" 2>/dev/null; then
+        echo "PASS: dtest-upgrade + JDK11 correctly allowed"
+    else
+        echo "FAIL: dtest-upgrade + JDK11 should not be blocked"; failures=$((failures + 1))
+    fi
+    if check_jdk_upgrade_compatibility 17 "dtest-upgrade-large" 2>/dev/null; then
+        echo "FAIL: dtest-upgrade-large + JDK17 should be blocked"; failures=$((failures + 1))
+    else
+        echo "PASS: dtest-upgrade-large + JDK17 correctly blocked"
+    fi
+    [ $failures -eq 0 ] && echo "All self-tests passed." || echo "${failures} self-test(s) failed."
+    return $failures
+}
+
+if [ "${DTEST_SELF_TEST}" = "1" ]; then
+    run_self_test
+    exit $?
+fi
+
 # target types
 TARGET_TYPES="dtest dtest-upgrade"
 for base in ${TARGET_TYPES}; do
@@ -108,10 +150,7 @@ java_version=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F. 
 version=$(grep 'property\s*name=\"base.version\"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value=\"\([^"]*\)\".*/\1/p')
 java_version_default=`grep 'property\s*name="java.default"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value="\([^"]*\)".*/\1/p'`
 
-if [ "${java_version}" -eq 17 ] && [[ "${target}" == "dtest-upgrade" ]] ; then
-    echo "Invalid JDK${java_version}. Only overlapping supported JDKs can be used when upgrading, as the same jdk must be used over the upgrade path."
-    exit 1
-fi
+check_jdk_upgrade_compatibility "${java_version}" "${DTEST_TARGET}" || exit 1
 
 python_version=$(python -V 2>&1 | awk '{print $2}' | awk -F'.' '{print $1"."$2}')
 python_regx_supported_versions="^(3.8|3.9|3.10|3.11)$"
