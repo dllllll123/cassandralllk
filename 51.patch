@@ -1,0 +1,75 @@
+diff --git a/.build/run-python-dtests.sh b/.build/run-python-dtests.sh
+index 2e6992d601..79809bc7b5 100755
+--- a/.build/run-python-dtests.sh
++++ b/.build/run-python-dtests.sh
+@@ -40,6 +40,58 @@ for base in ${TARGET_TYPES}; do
+   done
+ done
+ 
++validate_upgrade_jdk()
++{
++    local dtest_target="$1"
++    local detected_java_version="$2"
++
++    if [ "${detected_java_version}" = "17" ] && [[ "${dtest_target}" == *"-upgrade"* ]]; then
++        echo "Invalid JDK${detected_java_version}. Only overlapping supported JDKs can be used when upgrading, as the same jdk must be used over the upgrade path." >&2
++        return 1
++    fi
++
++    return 0
++}
++
++run_upgrade_jdk_self_check()
++{
++    local output
++
++    if output=$(validate_upgrade_jdk "dtest-upgrade" "17" 2>&1); then
++        echo "Self-check failed: dtest-upgrade + JDK17 should fail" >&2
++        return 1
++    fi
++
++    if [[ "${output}" != *"Invalid JDK17"* ]]; then
++        echo "Self-check failed: missing dtest-upgrade + JDK17 error output" >&2
++        return 1
++    fi
++
++    if ! output=$(validate_upgrade_jdk "dtest" "17" 2>&1); then
++        echo "Self-check failed: plain dtest should not hit the upgrade-only JDK17 guard" >&2
++        printf '%s\n' "${output}" >&2
++        return 1
++    fi
++
++    if [ -n "${output}" ]; then
++        echo "Self-check failed: plain dtest should not emit upgrade guard output" >&2
++        printf '%s\n' "${output}" >&2
++        return 1
++    fi
++
++    echo "run-python-dtests self-check passed"
++}
++
++if [ "${RUN_PYTHON_DTESTS_JDK_CHECK_ONLY}" = "1" ]; then
++    validate_upgrade_jdk "${RUN_PYTHON_DTESTS_CHECK_TARGET:-dtest}" "${RUN_PYTHON_DTESTS_CHECK_JAVA_VERSION:-17}"
++    exit $?
++fi
++
++if [ "${RUN_PYTHON_DTESTS_SELF_CHECK}" = "1" ]; then
++    run_upgrade_jdk_self_check
++    exit $?
++fi
++
+ # help
+ if [ "$#" -lt 1 ] || [ "$1" == "-h" ]; then
+     echo ""
+@@ -108,10 +160,7 @@ java_version=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F.
+ version=$(grep 'property\s*name=\"base.version\"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value=\"\([^"]*\)\".*/\1/p')
+ java_version_default=`grep 'property\s*name="java.default"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value="\([^"]*\)".*/\1/p'`
+ 
+-if [ "${java_version}" -eq 17 ] && [[ "${target}" == "dtest-upgrade" ]] ; then
+-    echo "Invalid JDK${java_version}. Only overlapping supported JDKs can be used when upgrading, as the same jdk must be used over the upgrade path."
+-    exit 1
+-fi
++validate_upgrade_jdk "${DTEST_TARGET}" "${java_version}" || exit 1
+ 
+ python_version=$(python -V 2>&1 | awk '{print $2}' | awk -F'.' '{print $1"."$2}')
+ python_regx_supported_versions="^(3.8|3.9|3.10|3.11)$"
