@@ -87,6 +87,29 @@ public class CassandraRelevantPropertiesTest
     }
 
     @Test
+    public void testBooleanWithOverride_defaultValue()
+    {
+        try (WithProperties properties = new WithProperties())
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(true)).isTrue();
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(false)).isFalse();
+        }
+    }
+
+    @Test
+    public void testBooleanWithOverride_overrideByProperty()
+    {
+        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "true"))
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(false)).isTrue();
+        }
+        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "false"))
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getBoolean(true)).isFalse();
+        }
+    }
+
+    @Test
     public void testDecimal()
     {
         try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "123456789"))
@@ -128,6 +151,53 @@ public class CassandraRelevantPropertiesTest
         try (WithProperties properties = new WithProperties())
         {
             TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt();
+        }
+    }
+
+    @Test
+    public void testIntWithOverride_defaultValue()
+    {
+        try (WithProperties properties = new WithProperties())
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt(42)).isEqualTo(42);
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt(0)).isEqualTo(0);
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt(-100)).isEqualTo(-100);
+        }
+    }
+
+    @Test
+    public void testIntWithOverride_overrideByProperty()
+    {
+        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "999"))
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt(42)).isEqualTo(999);
+        }
+        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "0x10"))
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getInt(0)).isEqualTo(16);
+        }
+    }
+
+    @Test
+    public void testLongWithOverride_defaultValue()
+    {
+        try (WithProperties properties = new WithProperties())
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getLong(12345678901234L)).isEqualTo(12345678901234L);
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getLong(0L)).isEqualTo(0L);
+        }
+    }
+
+    @Test
+    public void testLongWithOverride_overrideByProperty()
+    {
+        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "9876543210"))
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getLong(0L)).isEqualTo(9876543210L);
+        }
+        try (WithProperties properties = new WithProperties().set(TEST_CASSANDRA_RELEVANT_PROPERTIES, "0x100"))
+        {
+            Assertions.assertThat(TEST_CASSANDRA_RELEVANT_PROPERTIES.getLong(0L)).isEqualTo(256L);
         }
     }
 
