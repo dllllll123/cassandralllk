@@ -1,0 +1,13 @@
+diff --git a/.build/run-python-dtests.sh b/.build/run-python-dtests.sh
+index 2e6992d601..f7cce89b85 100755
+--- a/.build/run-python-dtests.sh
++++ b/.build/run-python-dtests.sh
+@@ -108,7 +108,7 @@ java_version=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F.
+ version=$(grep 'property\s*name=\"base.version\"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value=\"\([^"]*\)\".*/\1/p')
+ java_version_default=`grep 'property\s*name="java.default"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value="\([^"]*\)".*/\1/p'`
+ 
+-if [ "${java_version}" -eq 17 ] && [[ "${target}" == "dtest-upgrade" ]] ; then
++if [ "${java_version}" -eq 17 ] && [[ "${DTEST_TARGET}" == *"upgrade"* ]] ; then
+     echo "Invalid JDK${java_version}. Only overlapping supported JDKs can be used when upgrading, as the same jdk must be used over the upgrade path."
+     exit 1
+ fi
