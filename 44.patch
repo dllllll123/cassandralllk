@@ -1,0 +1,78 @@
+diff --git a/src/java/org/apache/cassandra/auth/CassandraRoleManager.java b/src/java/org/apache/cassandra/auth/CassandraRoleManager.java
+index ec4f873b5c..1a5139903a 100644
+--- a/src/java/org/apache/cassandra/auth/CassandraRoleManager.java
++++ b/src/java/org/apache/cassandra/auth/CassandraRoleManager.java
+@@ -854,7 +854,35 @@ public class CassandraRoleManager implements IRoleManager, CassandraRoleManagerM
+         StorageService.instance.disconnectInvalidRoles();
+     }
+ 
++    private long calculateDelay(long period, long jitter)
++    {
++        return period + ThreadLocalRandom.current().nextLong(0, jitter);
++    }
++
++    private void cancelExistingTask()
++    {
++        if (this.invalidRoleDisconnectTask != null)
++        {
++            logger.debug("Canceling previous invalidRoleDisconnectTask");
++            this.invalidRoleDisconnectTask.cancel(true);
++        }
++    }
++
++    private void rescheduleInvalidRoleDisconnectTask(ScheduledExecutorService executor, long period, long jitter)
++    {
++        long delayMillis = calculateDelay(period, jitter);
++        logger.debug("Scheduling next invalid role disconnection in {} millis", delayMillis);
++        this.invalidRoleDisconnectTask = executor.schedule(() -> invalidRoleDisconnectTask(executor), delayMillis, TimeUnit.MILLISECONDS);
++    }
++
++    /** @deprecated Use {@link #invalidRoleDisconnectTask(ScheduledExecutorService)} instead */
++    @Deprecated
+     protected void invalidRoleDisconnectTask(LongSupplier delayMillis, ScheduledExecutorService executor)
++    {
++        invalidRoleDisconnectTask(executor);
++    }
++
++    protected void invalidRoleDisconnectTask(ScheduledExecutorService executor)
+     {
+         try
+         {
+@@ -865,19 +893,14 @@ public class CassandraRoleManager implements IRoleManager, CassandraRoleManagerM
+             logger.warn("Failed to disconnect invalid roles", e);
+         }
+ 
+-        long nextDelayMillis = delayMillis.getAsLong();
+-        logger.info("Scheduling next invalid role disconnection in {} millis", nextDelayMillis);
+-        this.invalidRoleDisconnectTask = executor.schedule(() -> invalidRoleDisconnectTask(delayMillis, executor), nextDelayMillis, TimeUnit.MILLISECONDS);
++        long period = getInvalidClientDisconnectPeriodMillis();
++        long jitter = getInvalidClientDisconnectMaxJitterMillis();
++        rescheduleInvalidRoleDisconnectTask(executor, period, jitter);
+     }
+ 
+     protected void scheduleDisconnectInvalidRoleTask()
+     {
+-        // Cancel any pending execution if it exists, since we may have changed period / jitter parameters
+-        if (this.invalidRoleDisconnectTask != null)
+-        {
+-            logger.debug("Canceling previous invalidRoleDisconnectTask");
+-            this.invalidRoleDisconnectTask.cancel(true);
+-        }
++        cancelExistingTask();
+ 
+         long period = getInvalidClientDisconnectPeriodMillis();
+         long jitter = getInvalidClientDisconnectMaxJitterMillis();
+@@ -886,12 +909,8 @@ public class CassandraRoleManager implements IRoleManager, CassandraRoleManagerM
+             logger.info("Invalid role disconnection is disabled");
+             return;
+         }
+-        LongSupplier delayMillis = () -> period + ThreadLocalRandom.current().nextLong(0, jitter);
+-        long firstDelayMillis = delayMillis.getAsLong();
+         ScheduledExecutorPlus executor = ScheduledExecutors.optionalTasks;
+-
+-        logger.debug("Scheduling first invalid role disconnection in {} millis", firstDelayMillis);
+-        this.invalidRoleDisconnectTask = executor.schedule(() -> invalidRoleDisconnectTask(delayMillis, executor), firstDelayMillis, TimeUnit.MILLISECONDS);
++        rescheduleInvalidRoleDisconnectTask(executor, period, jitter);
+     }
+ 
+     @Override
