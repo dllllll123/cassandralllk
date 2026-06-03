@@ -613,10 +613,18 @@ public class CassandraDaemon
             return Collections.emptyMap();
 
         // entititesCSV can be like "ks1,ks2,k3.tbl3,ks4.tbl1"
-        Map<String, List<String>> entitiesToChangeCompaction = new HashMap<>();
+        Map<String, List<String>> entitiesToChangeCompaction = new java.util.LinkedHashMap<>();
         for (String entity : entitiesCsv.split(","))
         {
-            String[] ksTable = entity.split("\\.");
+            if (StringUtils.isBlank(entity))
+                continue;
+
+            String[] ksTable = entity.split("\\.", -1);
+            if (ksTable.length > 2 || ksTable[0].trim().isEmpty() || (ksTable.length == 2 && ksTable[1].trim().isEmpty()))
+            {
+                throw new IllegalArgumentException("Invalid format for compaction entity: " + entity);
+            }
+            
             String keyspace = ksTable[0].trim();
             if (ksTable.length == 1)
             {
@@ -630,7 +638,9 @@ public class CassandraDaemon
                 if (existing == null || !existing.isEmpty())
                 {
                     String table = ksTable[1].trim();
-                    entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>()).add(table);
+                    List<String> tables = entitiesToChangeCompaction.computeIfAbsent(keyspace, k -> new java.util.ArrayList<>());
+                    if (!tables.contains(table))
+                        tables.add(table);
                 }
             }
         }

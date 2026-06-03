@@ -123,10 +123,38 @@ public class CassandraDaemonTest
     @Test
     public void testParseEntitiesWhitespaceTrimmed()
     {
-        OVERRIDE_COMPACTION_ENTITIES.setString(" ks1 , ks2 . tbl1 ");
+        OVERRIDE_COMPACTION_ENTITIES.setString(" ks1 , ,, ks2 . tbl1 ");
         Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
         assertEquals(2, result.size());
         assertTrue(result.get("ks1").isEmpty());
         assertEquals(List.of("tbl1"), result.get("ks2"));
+    }
+
+    @Test
+    public void testParseEntitiesInvalidFormats()
+    {
+        for (String invalid : Arrays.asList(".tbl1", "ks1.", "ks1.tbl1.extra"))
+        {
+            OVERRIDE_COMPACTION_ENTITIES.setString(invalid);
+            try
+            {
+                CassandraDaemon.parseEntititesToOverrideCompaction();
+                org.junit.Assert.fail("Expected IllegalArgumentException for format: " + invalid);
+            }
+            catch (IllegalArgumentException e)
+            {
+                // expected
+                assertTrue(e.getMessage().contains("Invalid format"));
+            }
+        }
+    }
+
+    @Test
+    public void testParseEntitiesDuplicateTables()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl1,ks1.tbl2,ks1.tbl1,ks1.tbl3");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(1, result.size());
+        assertEquals(List.of("tbl1", "tbl2", "tbl3"), result.get("ks1"));
     }
 }
