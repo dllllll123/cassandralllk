@@ -854,7 +854,7 @@ public class CassandraRoleManager implements IRoleManager, CassandraRoleManagerM
         StorageService.instance.disconnectInvalidRoles();
     }
 
-    protected void invalidRoleDisconnectTask(LongSupplier delayMillis, ScheduledExecutorService executor)
+    protected void invalidRoleDisconnectTask()
     {
         try
         {
@@ -865,15 +865,18 @@ public class CassandraRoleManager implements IRoleManager, CassandraRoleManagerM
             logger.warn("Failed to disconnect invalid roles", e);
         }
 
-        long nextDelayMillis = delayMillis.getAsLong();
-        logger.info("Scheduling next invalid role disconnection in {} millis", nextDelayMillis);
-        this.invalidRoleDisconnectTask = executor.schedule(() -> invalidRoleDisconnectTask(delayMillis, executor), nextDelayMillis, TimeUnit.MILLISECONDS);
+        scheduleDisconnectInvalidRoleTask(false);
     }
 
     protected void scheduleDisconnectInvalidRoleTask()
     {
+        scheduleDisconnectInvalidRoleTask(true);
+    }
+
+    private void scheduleDisconnectInvalidRoleTask(boolean cancelExisting)
+    {
         // Cancel any pending execution if it exists, since we may have changed period / jitter parameters
-        if (this.invalidRoleDisconnectTask != null)
+        if (cancelExisting && this.invalidRoleDisconnectTask != null)
         {
             logger.debug("Canceling previous invalidRoleDisconnectTask");
             this.invalidRoleDisconnectTask.cancel(true);
@@ -886,12 +889,16 @@ public class CassandraRoleManager implements IRoleManager, CassandraRoleManagerM
             logger.info("Invalid role disconnection is disabled");
             return;
         }
-        LongSupplier delayMillis = () -> period + ThreadLocalRandom.current().nextLong(0, jitter);
-        long firstDelayMillis = delayMillis.getAsLong();
+
+        long delayMillis = period + (jitter == 0 ? 0 : ThreadLocalRandom.current().nextLong(0, jitter));
         ScheduledExecutorPlus executor = ScheduledExecutors.optionalTasks;
 
-        logger.debug("Scheduling first invalid role disconnection in {} millis", firstDelayMillis);
-        this.invalidRoleDisconnectTask = executor.schedule(() -> invalidRoleDisconnectTask(delayMillis, executor), firstDelayMillis, TimeUnit.MILLISECONDS);
+        if (cancelExisting)
+            logger.debug("Scheduling first invalid role disconnection in {} millis", delayMillis);
+        else
+            logger.info("Scheduling next invalid role disconnection in {} millis", delayMillis);
+
+        this.invalidRoleDisconnectTask = executor.schedule(this::invalidRoleDisconnectTask, delayMillis, TimeUnit.MILLISECONDS);
     }
 
     @Override
