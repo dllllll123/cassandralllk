@@ -28,6 +28,7 @@ import org.junit.Test;
 import static org.apache.cassandra.config.CassandraRelevantProperties.OVERRIDE_COMPACTION_ENTITIES;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class CassandraDaemonTest
 {
@@ -128,5 +129,33 @@ public class CassandraDaemonTest
         assertEquals(2, result.size());
         assertTrue(result.get("ks1").isEmpty());
         assertEquals(List.of("tbl1"), result.get("ks2"));
+    }
+
+    @Test
+    public void testParseEntitiesInvalidEntriesThrow()
+    {
+        for (String invalid : Arrays.asList(".tbl1", "ks1.", "ks1.tbl1.extra"))
+        {
+            OVERRIDE_COMPACTION_ENTITIES.setString(invalid);
+
+            try
+            {
+                CassandraDaemon.parseEntititesToOverrideCompaction();
+                fail("Expected IllegalArgumentException for " + invalid);
+            }
+            catch (IllegalArgumentException e)
+            {
+                assertEquals("Invalid compaction override entity: " + invalid, e.getMessage());
+            }
+        }
+    }
+
+    @Test
+    public void testParseEntitiesDuplicateTablesAreDeduplicatedInInputOrder()
+    {
+        OVERRIDE_COMPACTION_ENTITIES.setString("ks1.tbl2,ks1.tbl1,ks1.tbl2,ks1.tbl3,ks1.tbl1");
+        Map<String, List<String>> result = CassandraDaemon.parseEntititesToOverrideCompaction();
+        assertEquals(1, result.size());
+        assertEquals(List.of("tbl2", "tbl1", "tbl3"), result.get("ks1"));
     }
 }
