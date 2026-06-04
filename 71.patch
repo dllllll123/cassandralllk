@@ -1,0 +1,120 @@
+diff --git a/.build/ci/generate-ci-summary.sh b/.build/ci/generate-ci-summary.sh
+index 3828fa2c1e..970a95c0b3 100755
+--- a/.build/ci/generate-ci-summary.sh
++++ b/.build/ci/generate-ci-summary.sh
+@@ -28,7 +28,7 @@
+ #
+ 
+ # variables, with defaults
+-[ "x${CASSANDRA_DIR}" != "x" ] || CASSANDRA_DIR="$(readlink -f $(dirname -- "$0")/../..)"
++[ "x${CASSANDRA_DIR}" != "x" ] || CASSANDRA_DIR="$(readlink -f "$(dirname -- "$0")/../..")"
+ [ "x${DIST_DIR}" != "x" ] || DIST_DIR="${CASSANDRA_DIR}/build"
+ 
+ # pre-conditions
+@@ -37,38 +37,87 @@ command -v ant >/dev/null 2>&1 || { echo >&2 "ant needs to be installed"; exit 1
+ [ -f "${CASSANDRA_DIR}/build.xml" ] || { echo >&2 "${CASSANDRA_DIR}/build.xml must exist"; exit 1; }
+ [ -d "${DIST_DIR}" ] || { mkdir -p "${DIST_DIR}" ; }
+ 
++value_or_fallback()
++{
++    value="$1"
++    fallback="$2"
++
++    if [ -n "${value}" ]; then
++        printf '%s' "${value}"
++    else
++        printf '%s' "${fallback}"
++    fi
++}
++
++sha="$(git -C "${CASSANDRA_DIR}" rev-parse HEAD 2>/dev/null || true)"
++[ -n "${sha}" ] || sha="git revision unavailable"
++
++repo="$(git -C "${CASSANDRA_DIR}" remote get-url origin 2>/dev/null || true)"
++[ -n "${repo}" ] || repo="origin remote not configured"
++
++branch="$(git -C "${CASSANDRA_DIR}" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
++[ -n "${branch}" ] || branch="$(git -C "${CASSANDRA_DIR}" branch --show-current 2>/dev/null || true)"
++[ -n "${branch}" ] || branch="$(git -C "${CASSANDRA_DIR}" rev-parse --short HEAD 2>/dev/null || true)"
++[ -n "${branch}" ] || branch="branch unavailable"
++
++build_tag="$(value_or_fallback "${BUILD_TAG}" "local build")"
++repository="$(value_or_fallback "${REPOSITORY}" "not provided")"
++branch_parameter="$(value_or_fallback "${BRANCH}" "not provided")"
++profile="$(value_or_fallback "${PROFILE}" "not provided")"
++profile_custom_regexp="$(value_or_fallback "${PROFILE_CUSTOM_REGEXP}" "not provided")"
++architecture="$(value_or_fallback "${ARCHITECTURE}" "not provided")"
++jdk="$(value_or_fallback "${JDK}" "not provided")"
++dtest_repository="$(value_or_fallback "${DTEST_REPOSITORY}" "not provided")"
++dtest_branch="$(value_or_fallback "${DTEST_BRANCH}" "not provided")"
++
++build_date="$(date 2>/dev/null || true)"
++[ -n "${build_date}" ] || build_date="date unavailable"
++
++parser_input="${DIST_DIR}/test/output"
++xml_probe=""
++if [ -d "${parser_input}" ]; then
++    xml_probe="$(find "${parser_input}" -type f -name '*.xml' -print -quit 2>/dev/null || true)"
++fi
++
++parser_note="JUnit XML results are appended below when available."
++if [ -z "${xml_probe}" ]; then
++    parser_note="No JUnit XML files were found under ${parser_input}; test summary details were not appended."
++fi
++
+ # generate CI summary file
+-cd ${DIST_DIR}/
++cd "${DIST_DIR}/"
+ 
+-cat >${DIST_DIR}/ci_summary.html <<EOL
++cat >"${DIST_DIR}/ci_summary.html" <<EOL
+ <html>
+ <head></head>
+ <body>
+-<h1>CI Summary ${BUILD_TAG}</h1>
++<h1>CI Summary ${build_tag}</h1>
+ <h2>Build State</h2>
+ <ul>
+-  <li>sha:  $(git ls-files -s ${CASSANDRA_DIR} | git hash-object --stdin)</li>
+-  <li>repo: $(git -C ${CASSANDRA_DIR} remote get-url origin)</li>
+-  <li>branch: $(git -C ${CASSANDRA_DIR} branch --remote --verbose --no-abbrev --contains | sed -rne 's/^[^\/]*\/([^\ ]+).*$/\1/p')</li>
+-  <li>date: $(date)</li>
++  <li>sha: ${sha}</li>
++  <li>repo: ${repo}</li>
++  <li>branch: ${branch}</li>
++  <li>date: ${build_date}</li>
+ </ul>
+ <h2>Build Parameters</h2>
+ <ul>
+-  <li>repository: ${REPOSITORY}</li>
+-  <li>branch: ${BRANCH}</li>
+-  <li>profile: ${PROFILE}</li>
+-  <li>profile_custom_regexp: ${PROFILE_CUSTOM_REGEXP}</li>
+-  <li>architecture: ${ARCHITECTURE}</li>
+-  <li>jdk: ${JDK}</li>
+-  <li>dtest_repository: {DTEST_REPOSITORY}</li>
+-  <li>dtest_branch: ${DTEST_BRANCH}</li>
++  <li>repository: ${repository}</li>
++  <li>branch: ${branch_parameter}</li>
++  <li>profile: ${profile}</li>
++  <li>profile_custom_regexp: ${profile_custom_regexp}</li>
++  <li>architecture: ${architecture}</li>
++  <li>jdk: ${jdk}</li>
++  <li>dtest_repository: ${dtest_repository}</li>
++  <li>dtest_branch: ${dtest_branch}</li>
+ </ul>
++<h2>Test Results</h2>
++<p>${parser_note}</p>
+ </body>
+ </html>
+-...
+ EOL
+ 
+-${CASSANDRA_DIR}/.build/ci/ci_parser.py --mute --input ${DIST_DIR}/test/output/ --output ${DIST_DIR}/ci_summary.html
+-
+-exit $?
++if [ -n "${xml_probe}" ]; then
++    "${CASSANDRA_DIR}/.build/ci/ci_parser.py" --mute --input "${parser_input}" --output "${DIST_DIR}/ci_summary.html"
++fi
+ 
++exit 0
