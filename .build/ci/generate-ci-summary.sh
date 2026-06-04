@@ -1,4 +1,4 @@
-#!/bin/sh -e
+#!/bin/sh
 # Licensed to the Apache Software Foundation (ASF) under one
 # or more contributor license agreements.  See the NOTICE file
 # distributed with this work for additional information
@@ -40,35 +40,79 @@ command -v ant >/dev/null 2>&1 || { echo >&2 "ant needs to be installed"; exit 1
 # generate CI summary file
 cd ${DIST_DIR}/
 
+# Helper function to safely get git sha
+get_git_sha() {
+    local sha
+    if sha=$(git ls-files -s "${CASSANDRA_DIR}" 2>/dev/null | git hash-object --stdin 2>/dev/null); then
+        echo "${sha}"
+    else
+        echo "unknown"
+    fi
+}
+
+# Helper function to safely get git repo
+get_git_repo() {
+    local repo
+    if repo=$(git -C "${CASSANDRA_DIR}" remote get-url origin 2>/dev/null); then
+        echo "${repo}"
+    else
+        echo "unknown"
+    fi
+}
+
+# Helper function to safely get git branch
+get_git_branch() {
+    local branch
+    if branch=$(git -C "${CASSANDRA_DIR}" branch --remote --verbose --no-abbrev --contains 2>/dev/null | sed -rne 's/^[^\/]*\/([^\ ]+).*$/\1/p'); then
+        if [ -z "$branch" ]; then
+            echo "unknown"
+        else
+            echo "${branch}"
+        fi
+    else
+        echo "unknown"
+    fi
+}
+
+# Helper function to get environment variable with fallback
+get_env_var() {
+    local var_name="$1"
+    local default="${2:-unknown}"
+    eval "local value=\${${var_name}}"
+    if [ -z "$value" ]; then
+        echo "$default"
+    else
+        echo "$value"
+    fi
+}
+
 cat >${DIST_DIR}/ci_summary.html <<EOL
 <html>
 <head></head>
 <body>
-<h1>CI Summary ${BUILD_TAG}</h1>
+<h1>CI Summary $(get_env_var BUILD_TAG)</h1>
 <h2>Build State</h2>
 <ul>
-  <li>sha:  $(git ls-files -s ${CASSANDRA_DIR} | git hash-object --stdin)</li>
-  <li>repo: $(git -C ${CASSANDRA_DIR} remote get-url origin)</li>
-  <li>branch: $(git -C ${CASSANDRA_DIR} branch --remote --verbose --no-abbrev --contains | sed -rne 's/^[^\/]*\/([^\ ]+).*$/\1/p')</li>
+  <li>sha:  $(get_git_sha)</li>
+  <li>repo: $(get_git_repo)</li>
+  <li>branch: $(get_git_branch)</li>
   <li>date: $(date)</li>
 </ul>
 <h2>Build Parameters</h2>
 <ul>
-  <li>repository: ${REPOSITORY}</li>
-  <li>branch: ${BRANCH}</li>
-  <li>profile: ${PROFILE}</li>
-  <li>profile_custom_regexp: ${PROFILE_CUSTOM_REGEXP}</li>
-  <li>architecture: ${ARCHITECTURE}</li>
-  <li>jdk: ${JDK}</li>
-  <li>dtest_repository: {DTEST_REPOSITORY}</li>
-  <li>dtest_branch: ${DTEST_BRANCH}</li>
+  <li>repository: $(get_env_var REPOSITORY)</li>
+  <li>branch: $(get_env_var BRANCH)</li>
+  <li>profile: $(get_env_var PROFILE)</li>
+  <li>profile_custom_regexp: $(get_env_var PROFILE_CUSTOM_REGEXP)</li>
+  <li>architecture: $(get_env_var ARCHITECTURE)</li>
+  <li>jdk: $(get_env_var JDK)</li>
+  <li>dtest_repository: $(get_env_var DTEST_REPOSITORY)</li>
+  <li>dtest_branch: $(get_env_var DTEST_BRANCH)</li>
 </ul>
 </body>
 </html>
-...
 EOL
 
 ${CASSANDRA_DIR}/.build/ci/ci_parser.py --mute --input ${DIST_DIR}/test/output/ --output ${DIST_DIR}/ci_summary.html
 
 exit $?
-
