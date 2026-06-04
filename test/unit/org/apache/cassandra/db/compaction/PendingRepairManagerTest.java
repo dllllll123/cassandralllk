@@ -308,4 +308,48 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
         Assert.assertEquals(0, cfs.getCompactionStrategyManager().getNextBackgroundTasks(0).size());
 
     }
+
+    @Test
+    public void getEstimatedRemainingTasksForActiveSession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+
+        TimeUUID repairID = registerSession(cfs, true, true);
+        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
+        SSTableReader sstable = makeSSTable(true);
+        mutateRepaired(sstable, repairID, false);
+        prm.addSSTable(sstable);
+
+        Assert.assertFalse(prm.canCleanup(repairID));
+        int tasks = prm.getEstimatedRemainingTasks(repairID);
+        Assert.assertTrue("Active session should have non-negative remaining tasks, got " + tasks, tasks >= 0);
+    }
+
+    @Test
+    public void getEstimatedRemainingTasksForCleanupReadySession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+
+        TimeUUID repairID = registerSession(cfs, true, true);
+        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
+        SSTableReader sstable = makeSSTable(true);
+        mutateRepaired(sstable, repairID, false);
+        prm.addSSTable(sstable);
+        LocalSessionAccessor.finalizeUnsafe(repairID);
+
+        Assert.assertTrue(prm.canCleanup(repairID));
+        int tasks = prm.getEstimatedRemainingTasks(repairID);
+        Assert.assertEquals("Cleanup-ready session should have 0 remaining tasks", 0, tasks);
+    }
+
+    @Test
+    public void getEstimatedRemainingTasksForUnknownSession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+        TimeUUID unknownID = nextTimeUUID();
+
+        Assert.assertFalse(prm.hasDataForSession(unknownID));
+        int tasks = prm.getEstimatedRemainingTasks(unknownID);
+        Assert.assertEquals("Unknown session should return -1", -1, tasks);
+    }
 }

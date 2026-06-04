@@ -262,6 +262,27 @@ class PendingRepairManager
         return tasks;
     }
 
+    /**
+     * Returns the estimated remaining compaction tasks for the given repair session.
+     * <p>
+     * The return value can be used to distinguish three session states:
+     * <ul>
+     *   <li><b>-1</b>: unknown session — no data for this session</li>
+     *   <li><b>0 with canCleanup true</b>: cleanup-ready — session is finalized/failed, no compaction needed</li>
+     *   <li><b>non-negative with canCleanup false</b>: active — session is in progress, returns estimated remaining tasks</li>
+     * </ul>
+     *
+     * @param sessionID the repair session to query
+     * @return the estimated remaining tasks, or -1 if the session is unknown
+     */
+    int getEstimatedRemainingTasks(TimeUUID sessionID)
+    {
+        AbstractCompactionStrategy strategy = get(sessionID);
+        if (strategy == null)
+            return -1;
+        return getEstimatedRemainingTasks(sessionID, strategy);
+    }
+
     private RepairFinishedCompactionTask getRepairFinishedCompactionTask(TimeUUID sessionID)
     {
         Preconditions.checkState(canCleanup(sessionID));

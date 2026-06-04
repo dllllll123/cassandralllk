@@ -1,0 +1,85 @@
+diff --git a/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java b/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
+index ad8a57af79..070ea83dd9 100644
+--- a/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
++++ b/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
+@@ -262,6 +262,27 @@ class PendingRepairManager
+         return tasks;
+     }
+ 
++    /**
++     * Returns the estimated remaining compaction tasks for the given repair session.
++     * <p>
++     * The return value can be used to distinguish three session states:
++     * <ul>
++     *   <li><b>-1</b>: unknown session — no data for this session</li>
++     *   <li><b>0 with canCleanup true</b>: cleanup-ready — session is finalized/failed, no compaction needed</li>
++     *   <li><b>non-negative with canCleanup false</b>: active — session is in progress, returns estimated remaining tasks</li>
++     * </ul>
++     *
++     * @param sessionID the repair session to query
++     * @return the estimated remaining tasks, or -1 if the session is unknown
++     */
++    int getEstimatedRemainingTasks(TimeUUID sessionID)
++    {
++        AbstractCompactionStrategy strategy = get(sessionID);
++        if (strategy == null)
++            return -1;
++        return getEstimatedRemainingTasks(sessionID, strategy);
++    }
++
+     private RepairFinishedCompactionTask getRepairFinishedCompactionTask(TimeUUID sessionID)
+     {
+         Preconditions.checkState(canCleanup(sessionID));
+diff --git a/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java b/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
+index 8f7306a0b8..28969b1069 100644
+--- a/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
++++ b/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
+@@ -308,4 +308,48 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
+         Assert.assertEquals(0, cfs.getCompactionStrategyManager().getNextBackgroundTasks(0).size());
+ 
+     }
++
++    @Test
++    public void getEstimatedRemainingTasksForActiveSession()
++    {
++        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
++
++        TimeUUID repairID = registerSession(cfs, true, true);
++        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
++        SSTableReader sstable = makeSSTable(true);
++        mutateRepaired(sstable, repairID, false);
++        prm.addSSTable(sstable);
++
++        Assert.assertFalse(prm.canCleanup(repairID));
++        int tasks = prm.getEstimatedRemainingTasks(repairID);
++        Assert.assertTrue("Active session should have non-negative remaining tasks, got " + tasks, tasks >= 0);
++    }
++
++    @Test
++    public void getEstimatedRemainingTasksForCleanupReadySession()
++    {
++        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
++
++        TimeUUID repairID = registerSession(cfs, true, true);
++        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
++        SSTableReader sstable = makeSSTable(true);
++        mutateRepaired(sstable, repairID, false);
++        prm.addSSTable(sstable);
++        LocalSessionAccessor.finalizeUnsafe(repairID);
++
++        Assert.assertTrue(prm.canCleanup(repairID));
++        int tasks = prm.getEstimatedRemainingTasks(repairID);
++        Assert.assertEquals("Cleanup-ready session should have 0 remaining tasks", 0, tasks);
++    }
++
++    @Test
++    public void getEstimatedRemainingTasksForUnknownSession()
++    {
++        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
++        TimeUUID unknownID = nextTimeUUID();
++
++        Assert.assertFalse(prm.hasDataForSession(unknownID));
++        int tasks = prm.getEstimatedRemainingTasks(unknownID);
++        Assert.assertEquals("Unknown session should return -1", -1, tasks);
++    }
+ }
