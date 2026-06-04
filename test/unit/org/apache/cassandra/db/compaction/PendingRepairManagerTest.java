@@ -308,4 +308,35 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
         Assert.assertEquals(0, cfs.getCompactionStrategyManager().getNextBackgroundTasks(0).size());
 
     }
+
+    /**
+     * Test getEstimatedRemainingTasks(TimeUUID sessionId) for three scenarios:
+     * 1. In-progress session - returns strategy's estimated remaining tasks
+     * 2. Can-cleanup session (finalized) - returns 0
+     * 3. Unknown session - returns -1
+     */
+    @Test
+    public void getEstimatedRemainingTasksBySession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+
+        TimeUUID inProgressSession = registerSession(cfs, true, true);
+        LocalSessionAccessor.prepareUnsafe(inProgressSession, COORDINATOR, PARTICIPANTS);
+        SSTableReader sstable1 = makeSSTable(true);
+        mutateRepaired(sstable1, inProgressSession, false);
+        prm.addSSTable(sstable1);
+
+        TimeUUID finalizedSession = registerSession(cfs, true, true);
+        LocalSessionAccessor.prepareUnsafe(finalizedSession, COORDINATOR, PARTICIPANTS);
+        SSTableReader sstable2 = makeSSTable(true);
+        mutateRepaired(sstable2, finalizedSession, false);
+        prm.addSSTable(sstable2);
+        LocalSessionAccessor.finalizeUnsafe(finalizedSession);
+
+        TimeUUID unknownSession = nextTimeUUID();
+
+        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(inProgressSession));
+        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(finalizedSession));
+        Assert.assertEquals(-1, prm.getEstimatedRemainingTasks(unknownSession));
+    }
 }

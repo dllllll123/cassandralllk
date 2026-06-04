@@ -250,6 +250,26 @@ class PendingRepairManager
     }
 
     /**
+     * Get the estimated remaining compaction tasks for a specific repair session.
+     *
+     * @param sessionId the repair session ID to query
+     * @return -1 if the session is unknown (not tracked by this manager),
+     *         0 if the session can be cleaned up (finalized or failed),
+     *         or the strategy's estimated remaining tasks if the session is in progress
+     */
+    int getEstimatedRemainingTasks(TimeUUID sessionId)
+    {
+        if (!hasDataForSession(sessionId))
+            return -1;
+
+        if (canCleanup(sessionId))
+            return 0;
+
+        AbstractCompactionStrategy strategy = get(sessionId);
+        return strategy == null ? 0 : strategy.getEstimatedRemainingTasks();
+    }
+
+    /**
      * @return the highest max remaining tasks of all contained compaction strategies
      */
     int getMaxEstimatedRemainingTasks()
