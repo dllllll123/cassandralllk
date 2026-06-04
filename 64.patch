@@ -1,0 +1,61 @@
+diff --git a/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java b/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
+index ad8a57af79..aff274e073 100644
+--- a/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
++++ b/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
+@@ -249,6 +249,12 @@ class PendingRepairManager
+         return tasks;
+     }
+ 
++    int getEstimatedRemainingTasks(TimeUUID sessionId)
++    {
++        AbstractCompactionStrategy strategy = get(sessionId);
++        return strategy == null ? -1 : getEstimatedRemainingTasks(sessionId, strategy);
++    }
++
+     /**
+      * @return the highest max remaining tasks of all contained compaction strategies
+      */
+diff --git a/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java b/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
+index 8f7306a0b8..05c756f804 100644
+--- a/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
++++ b/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
+@@ -308,4 +308,39 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
+         Assert.assertEquals(0, cfs.getCompactionStrategyManager().getNextBackgroundTasks(0).size());
+ 
+     }
++
++    @Test
++    public void testGetEstimatedRemainingTasksInProgressSession()
++    {
++        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
++        TimeUUID repairID = registerSession(cfs, true, true);
++        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
++        SSTableReader sstable = makeSSTable(true);
++        mutateRepaired(sstable, repairID, false);
++        prm.addSSTable(sstable);
++        Assert.assertNotNull(prm.get(repairID));
++        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(repairID));
++    }
++
++    @Test
++    public void testGetEstimatedRemainingTasksCleanupSession()
++    {
++        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
++        TimeUUID repairID = registerSession(cfs, true, true);
++        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
++        SSTableReader sstable = makeSSTable(true);
++        mutateRepaired(sstable, repairID, false);
++        prm.addSSTable(sstable);
++        Assert.assertNotNull(prm.get(repairID));
++        LocalSessionAccessor.finalizeUnsafe(repairID);
++        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(repairID));
++    }
++
++    @Test
++    public void testGetEstimatedRemainingTasksUnknownSession()
++    {
++        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
++        TimeUUID fakeID = nextTimeUUID();
++        Assert.assertEquals(-1, prm.getEstimatedRemainingTasks(fakeID));
++    }
+ }

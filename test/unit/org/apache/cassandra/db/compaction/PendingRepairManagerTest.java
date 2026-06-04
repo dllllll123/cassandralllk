@@ -308,4 +308,39 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
         Assert.assertEquals(0, cfs.getCompactionStrategyManager().getNextBackgroundTasks(0).size());
 
     }
+
+    @Test
+    public void testGetEstimatedRemainingTasksInProgressSession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+        TimeUUID repairID = registerSession(cfs, true, true);
+        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
+        SSTableReader sstable = makeSSTable(true);
+        mutateRepaired(sstable, repairID, false);
+        prm.addSSTable(sstable);
+        Assert.assertNotNull(prm.get(repairID));
+        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(repairID));
+    }
+
+    @Test
+    public void testGetEstimatedRemainingTasksCleanupSession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+        TimeUUID repairID = registerSession(cfs, true, true);
+        LocalSessionAccessor.prepareUnsafe(repairID, COORDINATOR, PARTICIPANTS);
+        SSTableReader sstable = makeSSTable(true);
+        mutateRepaired(sstable, repairID, false);
+        prm.addSSTable(sstable);
+        Assert.assertNotNull(prm.get(repairID));
+        LocalSessionAccessor.finalizeUnsafe(repairID);
+        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(repairID));
+    }
+
+    @Test
+    public void testGetEstimatedRemainingTasksUnknownSession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+        TimeUUID fakeID = nextTimeUUID();
+        Assert.assertEquals(-1, prm.getEstimatedRemainingTasks(fakeID));
+    }
 }

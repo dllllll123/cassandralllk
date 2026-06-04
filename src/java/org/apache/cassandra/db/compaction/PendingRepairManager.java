@@ -249,6 +249,12 @@ class PendingRepairManager
         return tasks;
     }
 
+    int getEstimatedRemainingTasks(TimeUUID sessionId)
+    {
+        AbstractCompactionStrategy strategy = get(sessionId);
+        return strategy == null ? -1 : getEstimatedRemainingTasks(sessionId, strategy);
+    }
+
     /**
      * @return the highest max remaining tasks of all contained compaction strategies
      */
