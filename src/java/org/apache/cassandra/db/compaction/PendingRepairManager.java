@@ -59,6 +59,9 @@ import org.apache.cassandra.utils.TimeUUID;
  */
 class PendingRepairManager
 {
+    static final int UNKNOWN_SESSION_ESTIMATED_TASKS = -1;
+    static final int CLEANUP_SESSION_ESTIMATED_TASKS = -2;
+
     private static final Logger logger = LoggerFactory.getLogger(PendingRepairManager.class);
 
     private final ColumnFamilyStore cfs;
@@ -232,6 +235,16 @@ class PendingRepairManager
     private int getEstimatedRemainingTasks(TimeUUID sessionID, AbstractCompactionStrategy strategy, int additionalSSTables, long additionalBytes)
     {
         return canCleanup(sessionID) ? 0 : strategy.getEstimatedRemainingTasks();
+    }
+
+    synchronized int getEstimatedRemainingTasks(TimeUUID sessionID)
+    {
+        AbstractCompactionStrategy strategy = get(sessionID);
+        if (strategy == null)
+            return UNKNOWN_SESSION_ESTIMATED_TASKS;
+        if (canCleanup(sessionID))
+            return CLEANUP_SESSION_ESTIMATED_TASKS;
+        return strategy.getEstimatedRemainingTasks();
     }
 
     int getEstimatedRemainingTasks()

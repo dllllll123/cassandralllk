@@ -1,0 +1,62 @@
+diff --git a/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java b/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
+index ad8a57af79..2dfaf1bc57 100644
+--- a/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
++++ b/src/java/org/apache/cassandra/db/compaction/PendingRepairManager.java
+@@ -59,6 +59,9 @@ import org.apache.cassandra.utils.TimeUUID;
+  */
+ class PendingRepairManager
+ {
++    static final int UNKNOWN_SESSION_ESTIMATED_TASKS = -1;
++    static final int CLEANUP_SESSION_ESTIMATED_TASKS = -2;
++
+     private static final Logger logger = LoggerFactory.getLogger(PendingRepairManager.class);
+ 
+     private final ColumnFamilyStore cfs;
+@@ -234,6 +237,16 @@ class PendingRepairManager
+         return canCleanup(sessionID) ? 0 : strategy.getEstimatedRemainingTasks();
+     }
+ 
++    synchronized int getEstimatedRemainingTasks(TimeUUID sessionID)
++    {
++        AbstractCompactionStrategy strategy = get(sessionID);
++        if (strategy == null)
++            return UNKNOWN_SESSION_ESTIMATED_TASKS;
++        if (canCleanup(sessionID))
++            return CLEANUP_SESSION_ESTIMATED_TASKS;
++        return strategy.getEstimatedRemainingTasks();
++    }
++
+     int getEstimatedRemainingTasks()
+     {
+         return getEstimatedRemainingTasks(0, 0);
+diff --git a/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java b/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
+index 8f7306a0b8..ff1c937571 100644
+--- a/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
++++ b/test/unit/org/apache/cassandra/db/compaction/PendingRepairManagerTest.java
+@@ -114,6 +114,7 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
+         Assert.assertNotNull(prm.get(repairID));
+ 
+         Assert.assertEquals(0, prm.getEstimatedRemainingTasks());
++        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(repairID));
+         Assert.assertEquals(0, prm.getNumPendingRepairFinishedTasks());
+     }
+ 
+@@ -132,9 +133,18 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
+         LocalSessionAccessor.finalizeUnsafe(repairID);
+ 
+         Assert.assertEquals(0, prm.getEstimatedRemainingTasks());
++        Assert.assertEquals(PendingRepairManager.CLEANUP_SESSION_ESTIMATED_TASKS, prm.getEstimatedRemainingTasks(repairID));
+         Assert.assertEquals(1, prm.getNumPendingRepairFinishedTasks());
+     }
+ 
++    @Test
++    public void estimateRemainingTasksUnknownSession()
++    {
++        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
++
++        Assert.assertEquals(PendingRepairManager.UNKNOWN_SESSION_ESTIMATED_TASKS, prm.getEstimatedRemainingTasks(nextTimeUUID()));
++    }
++
+     @Test
+     public void getNextBackgroundTask()
+     {
