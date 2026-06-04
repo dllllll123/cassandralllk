@@ -1,13 +1,91 @@
-diff --git a/.build/run-python-dtests.sh b/.build/run-python-dtests.sh
-index 2e6992d601..6b331bddcf 100755
---- a/.build/run-python-dtests.sh
-+++ b/.build/run-python-dtests.sh
-@@ -108,7 +108,7 @@ java_version=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F.
- version=$(grep 'property\s*name=\"base.version\"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value=\"\([^"]*\)\".*/\1/p')
- java_version_default=`grep 'property\s*name="java.default"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value="\([^"]*\)".*/\1/p'`
- 
--if [ "${java_version}" -eq 17 ] && [[ "${target}" == "dtest-upgrade" ]] ; then
-+if [ "${java_version}" -eq 17 ] && [[ "${DTEST_TARGET}" =~ upgrade ]] ; then
-     echo "Invalid JDK${java_version}. Only overlapping supported JDKs can be used when upgrading, as the same jdk must be used over the upgrade path."
-     exit 1
- fi
+diff --git a/.build/test-dtest-upgrade-jdk-check.sh b/.build/test-dtest-upgrade-jdk-check.sh
+new file mode 100644
+index 0000000000..ab0d3bc746
+--- /dev/null
++++ b/.build/test-dtest-upgrade-jdk-check.sh
+@@ -0,0 +1,66 @@
++#!/bin/bash
++# Lightweight self-check for the JDK validation logic in run-python-dtests.sh
++
++echo "Setting up mock environment..."
++MOCK_DIR=$(mktemp -d)
++mkdir -p "${MOCK_DIR}/bin"
++
++# Mock ant and virtualenv to pass preconditions
++cat << 'EOF' > "${MOCK_DIR}/bin/ant"
++#!/bin/bash
++exit 0
++EOF
++
++cat << 'EOF' > "${MOCK_DIR}/bin/virtualenv"
++#!/bin/bash
++exit 0
++EOF
++
++# Mock Java to simulate JDK 17
++cat << 'EOF' > "${MOCK_DIR}/bin/java"
++#!/bin/bash
++if [ "$1" == "-version" ]; then
++    echo 'openjdk version "17.0.2" 2022-01-18' >&2
++else
++    exit 0
++fi
++EOF
++
++chmod +x "${MOCK_DIR}"/bin/*
++export PATH="${MOCK_DIR}/bin:$PATH"
++
++SCRIPT_PATH="$(cd "$(dirname "$0")" && pwd)/run-python-dtests.sh"
++
++echo "========================================"
++echo "Test 1: dtest-upgrade with JDK 17 should fail"
++echo "========================================"
++# Note: we only care about the JDK check branch exiting with code 1 and printing the specific message.
++OUTPUT_FAIL=$($SCRIPT_PATH -a dtest-upgrade 2>&1)
++EXIT_CODE_FAIL=$?
++
++if [ $EXIT_CODE_FAIL -eq 1 ] && [[ "$OUTPUT_FAIL" == *"Invalid JDK17. Only overlapping supported JDKs can be used when upgrading"* ]]; then
++    echo "✅ Test 1 Passed: Correctly caught dtest-upgrade with JDK 17."
++else
++    echo "❌ Test 1 Failed."
++    echo "Output: $OUTPUT_FAIL"
++    exit 1
++fi
++
++echo "========================================"
++echo "Test 2: normal dtest with JDK 17 should pass the JDK check"
++echo "========================================"
++# It might fail later due to other missing dependencies/build files, but it shouldn't fail on the JDK 17 check
++OUTPUT_PASS=$($SCRIPT_PATH -a dtest 2>&1)
++EXIT_CODE_PASS=$?
++
++if [[ "$OUTPUT_PASS" != *"Invalid JDK17"* ]]; then
++    echo "✅ Test 2 Passed: Normal dtest did not trigger the JDK 17 upgrade check."
++else
++    echo "❌ Test 2 Failed: Normal dtest triggered the JDK 17 upgrade check."
++    echo "Output: $OUTPUT_PASS"
++    exit 1
++fi
++
++echo "========================================"
++echo "All tests passed successfully!"
++rm -rf "${MOCK_DIR}"
+diff --git a/52.patch b/52.patch
+new file mode 100644
+index 0000000000..256472fa2b
+--- /dev/null
++++ b/52.patch
+@@ -0,0 +1,13 @@
++diff --git a/.build/run-python-dtests.sh b/.build/run-python-dtests.sh
++index 2e6992d601..6b331bddcf 100755
++--- a/.build/run-python-dtests.sh
+++++ b/.build/run-python-dtests.sh
++@@ -108,7 +108,7 @@ java_version=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F.
++ version=$(grep 'property\s*name=\"base.version\"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value=\"\([^"]*\)\".*/\1/p')
++ java_version_default=`grep 'property\s*name="java.default"' ${CASSANDRA_DIR}/build.xml |sed -ne 's/.*value="\([^"]*\)".*/\1/p'`
++ 
++-if [ "${java_version}" -eq 17 ] && [[ "${target}" == "dtest-upgrade" ]] ; then
+++if [ "${java_version}" -eq 17 ] && [[ "${DTEST_TARGET}" =~ upgrade ]] ; then
++     echo "Invalid JDK${java_version}. Only overlapping supported JDKs can be used when upgrading, as the same jdk must be used over the upgrade path."
++     exit 1
++ fi
