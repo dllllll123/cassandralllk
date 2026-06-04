@@ -1,0 +1,54 @@
+diff --git a/.build/ci/generate-ci-summary.sh b/.build/ci/generate-ci-summary.sh
+index 3828fa2c1e..7cb6991fa3 100755
+--- a/.build/ci/generate-ci-summary.sh
++++ b/.build/ci/generate-ci-summary.sh
+@@ -37,6 +37,12 @@ command -v ant >/dev/null 2>&1 || { echo >&2 "ant needs to be installed"; exit 1
+ [ -f "${CASSANDRA_DIR}/build.xml" ] || { echo >&2 "${CASSANDRA_DIR}/build.xml must exist"; exit 1; }
+ [ -d "${DIST_DIR}" ] || { mkdir -p "${DIST_DIR}" ; }
+ 
++# gather git info safely
++GIT_SHA=$( (git ls-files -s "${CASSANDRA_DIR}" | git hash-object --stdin) 2>/dev/null || echo "unknown")
++GIT_REPO=$(git -C "${CASSANDRA_DIR}" remote get-url origin 2>/dev/null || echo "unknown")
++GIT_BRANCH=$(git -C "${CASSANDRA_DIR}" branch --remote --verbose --no-abbrev --contains 2>/dev/null | sed -rne 's/^[^\/]*\/([^\ ]+).*$/\1/p' || echo "unknown")
++[ -n "$GIT_BRANCH" ] || GIT_BRANCH="unknown"
++
+ # generate CI summary file
+ cd ${DIST_DIR}/
+ 
+@@ -44,24 +50,24 @@ cat >${DIST_DIR}/ci_summary.html <<EOL
+ <html>
+ <head></head>
+ <body>
+-<h1>CI Summary ${BUILD_TAG}</h1>
++<h1>CI Summary ${BUILD_TAG:-unknown}</h1>
+ <h2>Build State</h2>
+ <ul>
+-  <li>sha:  $(git ls-files -s ${CASSANDRA_DIR} | git hash-object --stdin)</li>
+-  <li>repo: $(git -C ${CASSANDRA_DIR} remote get-url origin)</li>
+-  <li>branch: $(git -C ${CASSANDRA_DIR} branch --remote --verbose --no-abbrev --contains | sed -rne 's/^[^\/]*\/([^\ ]+).*$/\1/p')</li>
++  <li>sha:  ${GIT_SHA}</li>
++  <li>repo: ${GIT_REPO}</li>
++  <li>branch: ${GIT_BRANCH}</li>
+   <li>date: $(date)</li>
+ </ul>
+ <h2>Build Parameters</h2>
+ <ul>
+-  <li>repository: ${REPOSITORY}</li>
+-  <li>branch: ${BRANCH}</li>
+-  <li>profile: ${PROFILE}</li>
+-  <li>profile_custom_regexp: ${PROFILE_CUSTOM_REGEXP}</li>
+-  <li>architecture: ${ARCHITECTURE}</li>
+-  <li>jdk: ${JDK}</li>
+-  <li>dtest_repository: {DTEST_REPOSITORY}</li>
+-  <li>dtest_branch: ${DTEST_BRANCH}</li>
++  <li>repository: ${REPOSITORY:-unknown}</li>
++  <li>branch: ${BRANCH:-unknown}</li>
++  <li>profile: ${PROFILE:-unknown}</li>
++  <li>profile_custom_regexp: ${PROFILE_CUSTOM_REGEXP:-unknown}</li>
++  <li>architecture: ${ARCHITECTURE:-unknown}</li>
++  <li>jdk: ${JDK:-unknown}</li>
++  <li>dtest_repository: ${DTEST_REPOSITORY:-unknown}</li>
++  <li>dtest_branch: ${DTEST_BRANCH:-unknown}</li>
+ </ul>
+ </body>
+ </html>
