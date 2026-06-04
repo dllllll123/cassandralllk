@@ -224,6 +224,21 @@ class PendingRepairManager
         strategies.values().forEach(AbstractCompactionStrategy::shutdown);
     }
 
+    static final int NO_SUCH_SESSION = -1;
+    static final int SESSION_READY_FOR_CLEANUP = -2;
+
+    int getEstimatedRemainingTasks(TimeUUID sessionID)
+    {
+        AbstractCompactionStrategy strategy = get(sessionID);
+        if (strategy == null)
+            return NO_SUCH_SESSION;
+
+        if (canCleanup(sessionID))
+            return SESSION_READY_FOR_CLEANUP;
+
+        return strategy.getEstimatedRemainingTasks();
+    }
+
     private int getEstimatedRemainingTasks(TimeUUID sessionID, AbstractCompactionStrategy strategy)
     {
         return getEstimatedRemainingTasks(sessionID, strategy, 0, 0);

@@ -115,6 +115,9 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
 
         Assert.assertEquals(0, prm.getEstimatedRemainingTasks());
         Assert.assertEquals(0, prm.getNumPendingRepairFinishedTasks());
+        
+        // Assert in-progress session
+        Assert.assertEquals(0, prm.getEstimatedRemainingTasks(repairID));
     }
 
     @Test
@@ -133,6 +136,19 @@ public class PendingRepairManagerTest extends AbstractPendingRepairTest
 
         Assert.assertEquals(0, prm.getEstimatedRemainingTasks());
         Assert.assertEquals(1, prm.getNumPendingRepairFinishedTasks());
+        
+        // Assert cleanup session
+        Assert.assertEquals(PendingRepairManager.SESSION_READY_FOR_CLEANUP, prm.getEstimatedRemainingTasks(repairID));
+    }
+
+    @Test
+    public void estimateRemainingTasksUnknownSession()
+    {
+        PendingRepairManager prm = csm.getPendingRepairManagers().get(0);
+        TimeUUID fakeID = nextTimeUUID();
+        
+        // Assert unknown session
+        Assert.assertEquals(PendingRepairManager.NO_SUCH_SESSION, prm.getEstimatedRemainingTasks(fakeID));
     }
 
     @Test
